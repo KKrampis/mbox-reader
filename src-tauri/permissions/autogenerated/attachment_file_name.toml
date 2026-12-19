@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-attachment-file-name"
+description = "Enables the attachment_file_name command without any pre-configured scope."
+commands.allow = ["attachment_file_name"]
+
+[[permission]]
+identifier = "deny-attachment-file-name"
+description = "Denies the attachment_file_name command without any pre-configured scope."
+commands.deny = ["attachment_file_name"]

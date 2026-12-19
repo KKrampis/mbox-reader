@@ -1,0 +1,57 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Mbox Reader",
+  "version": "0.1.0",
+  "identifier": "io.github.kkrampis.mboxreader",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Mbox Reader",
+        "width": 1360,
+        "height": 860,
+        "minWidth": 900,
+        "minHeight": 560,
+        "center": true,
+        "dragDropEnabled": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data: https: http:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self'; frame-src 'self'; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["deb", "rpm", "appimage", "app", "dmg"],
+    "category": "Productivity",
+    "license": "GPL-3.0-or-later",
+    "licenseFile": "../LICENSE",
+    "shortDescription": "Read and search .mbox mail archives",
+    "longDescription": "A fast, read-only desktop reader for .mbox mail archives (Gmail Takeout, Apple Mail, Thunderbird exports). Renders HTML mail safely with remote images blocked by default, and searches every message instantly with a full-text index.",
+    "fileAssociations": [
+      {
+        "ext": ["mbox", "mbx"],
+        "name": "Mailbox archive",
+        "description": "Mailbox archive",
+        "role": "Viewer",
+        "mimeType": "application/mbox"
+      }
+    ],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "macOS": {
+      "minimumSystemVersion": "11.0"
+    }
+  }
+}
