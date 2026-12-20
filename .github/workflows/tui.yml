@@ -81,20 +81,29 @@ jobs:
             tui/mbox-tui-${{ matrix.name }}.tar.gz
             tui/mbox-tui-${{ matrix.name }}.tar.gz.sha256
 
+  # Every push to the tui branch (or a tui-v* tag) publishes the release for the
+  # version in tui/Cargo.toml, creating the tui-v<version> tag if needed.
   release:
-    if: startsWith(github.ref, 'refs/tags/tui-v')
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     needs: build
     runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: .
     steps:
+      - uses: actions/checkout@v4
+      - id: version
+        run: echo "tag=tui-v$(grep -m1 '^version' tui/Cargo.toml | cut -d'"' -f2)" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
         with: { path: dist, merge-multiple: true }
       - run: ls -la dist && cat dist/*.sha256 > dist/SHA256SUMS.txt
       - uses: softprops/action-gh-release@v2
         with:
-          name: mbox-tui ${{ github.ref_name }}
+          tag_name: ${{ steps.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: mbox-tui ${{ steps.version.outputs.tag }}
+          make_latest: false
+          overwrite_files: true
           files: |
             dist/*.tar.gz
             dist/SHA256SUMS.txt
