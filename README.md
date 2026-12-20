@@ -13,6 +13,14 @@ Released under the GPLv3, for educational and hobbyist use, as-is. See [License 
 | --- | --- |
 | ![Thread](docs/screenshots/thread.png) | ![HTML](docs/screenshots/html.png) |
 
+## Terminal version
+
+Prefer the terminal? **[mbox-tui](tui/README.md)** has the same search, threads, labels and attachments, and lays out
+HTML mail as rich text, all in a single static binary for macOS and Linux. It shares the desktop app's search index.
+Download it from the [releases](https://github.com/KKrampis/mbox-reader/releases).
+
+![mbox-tui](docs/screenshots/tui-search.png)
+
 ## Features
 
 - **Opens big archives quickly.** The mbox file is streamed and parsed on every CPU core into a SQLite index

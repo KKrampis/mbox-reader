@@ -1,0 +1,43 @@
+[package]
+name = "mbox-tui"
+version = "0.1.0"
+description = "Terminal reader for .mbox mail archives: full-text search, threads, labels, HTML rendered as rich text"
+edition = "2021"
+license = "GPL-3.0-or-later"
+authors = ["K. Krampis"]
+repository = "https://github.com/KKrampis/mbox-reader"
+rust-version = "1.80"
+
+[[bin]]
+name = "mbox-tui"
+path = "src/main.rs"
+
+[dependencies]
+# shared with the desktop app (its modules are compiled in via #[path])
+mail-parser = "0.11"
+rusqlite = { version = "0.44", features = ["bundled"] }
+ammonia = "4"
+rayon = "1"
+sha2 = "0.10"
+hex = "0.4"
+base64 = "0.22"
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# terminal UI
+ratatui = "0.30"
+crossterm = "0.29"
+html2text = "0.17"
+dirs = "7"
+unicode-width = "0.2"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

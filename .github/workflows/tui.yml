@@ -1,0 +1,117 @@
+name: TUI
+
+on:
+  push:
+    branches: [tui]
+    tags: ["tui-v*"]
+    paths-ignore: ["*.md"]
+  pull_request:
+    paths: ["tui/**", "src-tauri/src/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    working-directory: tui
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: tui }
+      - run: cargo test --locked
+
+  build:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            name: macos-universal
+          - os: ubuntu-22.04
+            name: linux-x86_64
+            target: x86_64-unknown-linux-musl
+          - os: ubuntu-24.04-arm
+            name: linux-aarch64
+            target: aarch64-unknown-linux-musl
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target || 'aarch64-apple-darwin,x86_64-apple-darwin' }}
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: tui, key: "${{ matrix.name }}" }
+
+      - name: Build (macOS universal)
+        if: runner.os == 'macOS'
+        run: |
+          cargo build --locked --release --target aarch64-apple-darwin
+          cargo build --locked --release --target x86_64-apple-darwin
+          mkdir -p out
+          lipo -create -output out/mbox-tui target/aarch64-apple-darwin/release/mbox-tui target/x86_64-apple-darwin/release/mbox-tui
+          lipo -info out/mbox-tui
+
+      - name: Build (Linux, static musl)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update && sudo apt-get install -y musl-tools
+          cargo build --locked --release --target ${{ matrix.target }}
+          mkdir -p out
+          cp target/${{ matrix.target }}/release/mbox-tui out/
+
+      - name: Package
+        run: |
+          ./out/mbox-tui --version
+          cp ../LICENSE README.md out/
+          tar -C out -czf mbox-tui-${{ matrix.name }}.tar.gz mbox-tui LICENSE README.md
+          shasum -a 256 mbox-tui-${{ matrix.name }}.tar.gz > mbox-tui-${{ matrix.name }}.tar.gz.sha256
+          cat mbox-tui-${{ matrix.name }}.tar.gz.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mbox-tui-${{ matrix.name }}
+          path: |
+            tui/mbox-tui-${{ matrix.name }}.tar.gz
+            tui/mbox-tui-${{ matrix.name }}.tar.gz.sha256
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/tui-v')
+    needs: build
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: dist, merge-multiple: true }
+      - run: ls -la dist && cat dist/*.sha256 > dist/SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: mbox-tui ${{ github.ref_name }}
+          files: |
+            dist/*.tar.gz
+            dist/SHA256SUMS.txt
+          body: |
+            **mbox-tui**: a terminal reader for `.mbox` mail archives, with full-text search, threads, Gmail labels and folders, and HTML mail rendered as rich text.
+
+            | Platform | Download |
+            | --- | --- |
+            | macOS (Apple Silicon + Intel) | `mbox-tui-macos-universal.tar.gz` |
+            | Linux x86_64 (static) | `mbox-tui-linux-x86_64.tar.gz` |
+            | Linux ARM64 (static) | `mbox-tui-linux-aarch64.tar.gz` |
+
+            ```sh
+            tar xzf mbox-tui-macos-universal.tar.gz
+            xattr -d com.apple.quarantine mbox-tui 2>/dev/null   # macOS: downloaded binaries are quarantined
+            sudo mv mbox-tui /usr/local/bin/
+            mbox-tui ~/Downloads/Takeout/Mail/All\ mail\ Including\ Spam\ and\ Trash.mbox
+            ```
+
+            Press `?` inside the app for keys. See the [TUI README](https://github.com/KKrampis/mbox-reader/blob/tui/tui/README.md).
