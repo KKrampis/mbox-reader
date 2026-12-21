@@ -62,15 +62,26 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
       - run: npm ci
-      # Builds installers; on a v* tag it also drafts a GitHub release with them attached.
+      # Builds installers. Every push to main (or a manual run) also publishes the
+      # release for the version in src-tauri/tauri.conf.json (tag v<version>),
+      # which the Homebrew tap (KKrampis/homebrew-tap) picks up. Bump the version
+      # to make a new release; pushes with the same version refresh its files.
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           args: ${{ matrix.args }}
-          tagName: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
-          releaseName: "Mbox Reader ${{ github.ref_name }}"
-          releaseDraft: true
+          tagName: ${{ github.event_name != 'pull_request' && 'v__VERSION__' || '' }}
+          releaseName: "Mbox Reader v__VERSION__"
+          releaseBody: |
+            **Mbox Reader** — macOS (universal `.dmg`, Apple Silicon + Intel) and Linux (`.deb`, `.rpm`, `.AppImage`).
+
+            Homebrew: `brew install --cask kkrampis/tap/mbox-reader`
+
+            The app is not signed with an Apple Developer certificate. If you install the `.dmg` by hand, run once:
+            `xattr -cr "/Applications/Mbox Reader.app"` (the Homebrew cask does this for you).
+          releaseDraft: false
+          prerelease: false
       - uses: actions/upload-artifact@v4
         with:
           name: mbox-reader-${{ matrix.platform }}
