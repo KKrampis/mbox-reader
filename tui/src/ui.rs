@@ -175,7 +175,7 @@ fn draw_status(f: &mut Frame, app: &App, area: Rect) {
         let hints: &[(&str, &str)] = match app.focus {
             Focus::Sidebar => &[("j/k", "move"), ("Enter", "show"), ("Tab", "list"), ("b", "hide"), ("?", "help"), ("q", "quit")],
             Focus::List => &[("j/k", "move"), ("Enter", "read"), ("/", "search"), ("s", "sort"), ("b", "sidebar"), ("?", "help"), ("q", "quit")],
-            Focus::Reader => &[("j/k", "scroll"), ("J/K", "next/prev"), ("[ ]", "thread"), ("L", "links"), ("a", "attachments"), ("o", "browser"), ("v", "source"), ("Esc", "back")],
+            Focus::Reader => &[("j/k", "scroll"), ("J/K", "next/prev"), ("[ ]", "thread"), ("1-9", "open link"), ("w", "w3m"), ("a", "files"), ("o", "browser"), ("Esc", "back")],
         };
         let mut spans = vec![Span::raw(" ")];
         for (k, v) in hints {
@@ -340,7 +340,7 @@ fn draw_reader(f: &mut Frame, app: &mut App, area: Rect) {
         lines.push(Line::from(vec![label(""), Span::styled("remote images not shown · o opens in browser (blocked), O allows them", dim())]));
     }
     if !r.links.is_empty() {
-        lines.push(Line::from(vec![label(""), Span::styled(format!("{} links · L to open", r.links.len()), dim())]));
+        lines.push(Line::from(vec![label(""), Span::styled(format!("{} links · type a link's number to open it · L lists them", r.links.len()), dim())]));
     }
     lines.push(Line::styled("─".repeat(inner.width as usize), dim()));
     for l in &r.lines {
@@ -379,7 +379,9 @@ fn draw_help(f: &mut Frame, area: Rect) {
         ("Esc", "clear the search"),
         ("s", "newest / oldest first"),
         ("", "Messages"),
-        ("L", "list links and open one in the browser"),
+        ("1 2 3 …", "open link [n] in the browser (Enter after the digits if needed)"),
+        ("L", "list links and pick one"),
+        ("w", "read the HTML in w3m (q returns; $MBOX_TUI_HTML_VIEWER overrides)"),
         ("a", "attachments: Enter opens, s saves to Downloads"),
         ("o / O", "open the HTML in the browser (remote images blocked / allowed)"),
         ("v", "view the raw source"),

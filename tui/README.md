@@ -67,7 +67,9 @@ Type `/` and the results update with every keystroke. The syntax is the same as 
 | `Tab` | sidebar → list → message |
 | `b` | show or hide the folders and labels sidebar |
 | `s` | newest or oldest first |
-| `L` | links in the message; `Enter` opens one in your browser |
+| `1` `2` `3` … | open link `[n]` in your browser right away (for numbers that could go on, like `1` when there are 12 links, type the next digit or `Enter`) |
+| `L` | list the links in the message and pick one |
+| `w` | read the HTML in **w3m** inside the terminal (`q` returns) |
 | `a` | attachments; `Enter` opens, `s` saves to Downloads |
 | `o` / `O` | open the HTML in your browser, with remote images blocked / allowed |
 | `v` | raw source |
@@ -81,8 +83,13 @@ The mouse works too: scroll the list or the message, and click a message or a la
 
 The HTML is sanitized with the same code as the desktop app and laid out for your terminal width. Colours from
 the email are ignored, so text stays readable on both dark and light themes. Links are numbered (`article[3]`),
-and `L` lists them. Remote images are never fetched in the terminal. `o` opens a standalone copy in your browser
+and typing a link's number opens it (`L` lists them all). Remote images are never fetched in the terminal. `o` opens a standalone copy in your browser
 whose Content-Security-Policy still blocks remote images and tracking pixels. `O` allows them.
+
+To read a message in a full terminal browser instead, press `w`. mbox-tui hands the terminal to
+[w3m](https://w3m.sourceforge.net) (`brew install w3m` / `apt install w3m`) and takes it back when you press
+`q` there. You can use another viewer by setting `MBOX_TUI_HTML_VIEWER`, for example
+`export MBOX_TUI_HTML_VIEWER="lynx"` or `"elinks"`. The file's path is added as the last argument.
 
 ## How it's built
 

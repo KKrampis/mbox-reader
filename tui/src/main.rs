@@ -138,6 +138,23 @@ fn main() {
                     _ => {}
                 }
             }
+            // Hand the terminal to an external program (w3m), then take it back.
+            if let Some((cmd, name)) = app.external.take() {
+                if mouse {
+                    let _ = execute!(std::io::stdout(), DisableMouseCapture);
+                }
+                ratatui::restore();
+                let status = std::process::Command::new(&cmd[0]).args(&cmd[1..]).status();
+                terminal = ratatui::init();
+                if mouse {
+                    let _ = execute!(std::io::stdout(), EnableMouseCapture);
+                }
+                terminal.clear()?;
+                app.status = match status {
+                    Ok(_) => format!("Back from {name}"),
+                    Err(e) => format!("Could not run {name}: {e}"),
+                };
+            }
         }
         Ok(())
     })();

@@ -1,6 +1,6 @@
 [package]
 name = "mbox-tui"
-version = "0.1.0"
+version = "0.2.0"
 description = "Terminal reader for .mbox mail archives: full-text search, threads, labels, HTML rendered as rich text"
 edition = "2021"
 license = "GPL-3.0-or-later"
