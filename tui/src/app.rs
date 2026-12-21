@@ -83,6 +83,10 @@ pub struct App {
     pub focus: Focus,
     pub popup: Popup,
     pub status: String,
+    /// Digits typed while reading: the number of the link to open.
+    pub link_input: String,
+    /// A command to run with the terminal handed over (e.g. w3m); set by keys, run by main.
+    pub external: Option<(Vec<String>, String)>,
     pub quit: bool,
     /// Layout facts from the last draw (for wrapping and mouse hit-testing).
     pub wide: bool,
@@ -118,6 +122,45 @@ fn unique_path(dir: &Path, name: &str) -> PathBuf {
 
 fn downloads() -> PathBuf {
     dirs::download_dir().or_else(dirs::home_dir).unwrap_or_else(|| PathBuf::from("."))
+}
+
+pub enum LinkStep {
+    /// Open link n (1-based).
+    Open(usize),
+    /// More digits could still follow (e.g. "1" when there are 12 links).
+    Wait,
+    Invalid,
+}
+
+/// Decide what the typed digits mean given the number of links in the message.
+pub fn link_step(typed: &str, count: usize) -> LinkStep {
+    match typed.parse::<usize>() {
+        Ok(n) if n >= 1 && n <= count && !typed.starts_with('0') => {
+            if n * 10 > count {
+                LinkStep::Open(n)
+            } else {
+                LinkStep::Wait
+            }
+        }
+        _ => LinkStep::Invalid,
+    }
+}
+
+/// Find a program on PATH.
+pub fn which(program: &str) -> Option<PathBuf> {
+    if program.contains('/') {
+        let p = PathBuf::from(program);
+        return p.is_file().then_some(p);
+    }
+    std::env::var_os("PATH").and_then(|paths| std::env::split_paths(&paths).map(|d| d.join(program)).find(|p| p.is_file()))
+}
+
+/// The terminal HTML viewer command: $MBOX_TUI_HTML_VIEWER, else w3m.
+pub fn html_viewer() -> Vec<String> {
+    match std::env::var("MBOX_TUI_HTML_VIEWER") {
+        Ok(v) if !v.trim().is_empty() => v.split_whitespace().map(str::to_string).collect(),
+        _ => ["w3m", "-T", "text/html", "-o", "confirm_qq=false"].map(String::from).to_vec(),
+    }
 }
 
 /// The same standalone, script-free document the desktop app shows, with its own CSP.
@@ -166,6 +209,8 @@ impl App {
             focus: Focus::List,
             popup: Popup::None,
             status: String::new(),
+            link_input: String::new(),
+            external: None,
             quit: false,
             wide: true,
             reader_width: 80,
@@ -368,8 +413,9 @@ impl App {
         };
     }
 
-    fn open_in_browser(&mut self, allow_remote: bool) {
-        let Some(r) = self.reader.as_ref() else { return };
+    /// Write the message as a standalone HTML file (with its CSP) and return its path.
+    fn write_html(&self, allow_remote: bool) -> std::io::Result<Option<PathBuf>> {
+        let Some(r) = self.reader.as_ref() else { return Ok(None) };
         let body = match (&r.view.html, &r.view.text) {
             (Some(h), _) => h.clone(),
             (None, Some(t)) => format!("<pre style=\"white-space:pre-wrap\">{}</pre>", render::escape_html(t)),
@@ -377,9 +423,70 @@ impl App {
         };
         let dir = std::env::temp_dir().join("mbox-reader");
         let path = dir.join(format!("message-{}.html", r.id));
-        let res = std::fs::create_dir_all(&dir)
-            .and_then(|_| std::fs::write(&path, html_document(&body, allow_remote)))
-            .and_then(|_| open_external(&path.to_string_lossy()));
+        std::fs::create_dir_all(&dir)?;
+        std::fs::write(&path, html_document(&body, allow_remote))?;
+        Ok(Some(path))
+    }
+
+    /// Hand the terminal to w3m (or $MBOX_TUI_HTML_VIEWER) showing this message.
+    fn open_in_terminal_viewer(&mut self) {
+        let mut cmd = html_viewer();
+        let Some(program) = cmd.first().cloned() else { return };
+        if which(&program).is_none() {
+            self.status = if program == "w3m" {
+                "w3m is not installed: brew install w3m (or apt install w3m), or set MBOX_TUI_HTML_VIEWER".into()
+            } else {
+                format!("{program} not found (MBOX_TUI_HTML_VIEWER)")
+            };
+            return;
+        }
+        match self.write_html(false) {
+            Ok(Some(path)) => {
+                cmd.push(path.to_string_lossy().to_string());
+                self.external = Some((cmd, program));
+            }
+            Ok(None) => {}
+            Err(e) => self.status = e.to_string(),
+        }
+    }
+
+    fn open_link(&mut self, n: usize) {
+        let Some(url) = self.reader.as_ref().and_then(|r| r.links.get(n - 1).cloned()) else { return };
+        self.status = match open_external(&url) {
+            Ok(_) => format!("Opened [{n}] {url}"),
+            Err(e) => e.to_string(),
+        };
+    }
+
+    /// A digit typed while a message is shown: build up a link number and open it as soon
+    /// as it can't be the start of a longer one (Enter opens it right away).
+    fn link_digit(&mut self, c: char) {
+        let count = self.reader.as_ref().map(|r| r.links.len()).unwrap_or(0);
+        if count == 0 {
+            self.status = "No links in this message".into();
+            return;
+        }
+        self.link_input.push(c);
+        match link_step(&self.link_input, count) {
+            LinkStep::Open(n) => {
+                self.link_input.clear();
+                self.open_link(n);
+            }
+            LinkStep::Wait => {
+                self.status = format!("Link {}… (another digit, or Enter to open; Esc cancels)", self.link_input);
+            }
+            LinkStep::Invalid => {
+                self.status = format!("No link [{}] — this message has {count}", self.link_input);
+                self.link_input.clear();
+            }
+        }
+    }
+
+    fn open_in_browser(&mut self, allow_remote: bool) {
+        let res = self.write_html(allow_remote).and_then(|p| match p {
+            Some(path) => open_external(&path.to_string_lossy()),
+            None => Ok(()),
+        });
         self.status = match res {
             Ok(_) if allow_remote => "Opened in browser (remote images allowed)".into(),
             Ok(_) => "Opened in browser — remote images blocked (B allows them)".into(),
@@ -457,6 +564,30 @@ impl App {
                 _ => {}
             }
             return;
+        }
+
+        if !self.link_input.is_empty() {
+            match k.code {
+                KeyCode::Enter => {
+                    let n: usize = self.link_input.parse().unwrap_or(0);
+                    self.link_input.clear();
+                    self.open_link(n.max(1));
+                    return;
+                }
+                KeyCode::Esc => {
+                    self.link_input.clear();
+                    return;
+                }
+                KeyCode::Backspace => {
+                    self.link_input.pop();
+                    return;
+                }
+                KeyCode::Char(c) if c.is_ascii_digit() => {
+                    self.link_digit(c);
+                    return;
+                }
+                _ => self.link_input.clear(), // any other key cancels and acts normally
+            }
         }
 
         match &mut self.popup {
@@ -646,6 +777,8 @@ impl App {
                     self.status = "No attachments".into();
                 }
             }
+            KeyCode::Char(c) if c.is_ascii_digit() => self.link_digit(c),
+            KeyCode::Char('w') => self.open_in_terminal_viewer(),
             KeyCode::Char('o') => self.open_in_browser(false),
             KeyCode::Char('O') => self.open_in_browser(true),
             KeyCode::Char('v') => self.view_source(),
@@ -700,5 +833,40 @@ impl App {
             }
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn step(t: &str, n: usize) -> String {
+        match link_step(t, n) {
+            LinkStep::Open(i) => format!("open {i}"),
+            LinkStep::Wait => "wait".into(),
+            LinkStep::Invalid => "invalid".into(),
+        }
+    }
+
+    #[test]
+    fn link_numbers() {
+        assert_eq!(step("3", 5), "open 3");
+        assert_eq!(step("6", 5), "invalid");
+        assert_eq!(step("0", 5), "invalid");
+        assert_eq!(step("1", 12), "wait"); // could be 1, 10, 11 or 12
+        assert_eq!(step("2", 12), "open 2"); // 20+ doesn't exist
+        assert_eq!(step("12", 12), "open 12");
+        assert_eq!(step("13", 12), "invalid");
+        assert_eq!(step("1", 1), "open 1");
+        assert_eq!(step("10", 120), "wait");
+        assert_eq!(step("01", 5), "invalid");
+    }
+
+    #[test]
+    fn viewer_command() {
+        std::env::remove_var("MBOX_TUI_HTML_VIEWER");
+        assert_eq!(html_viewer()[0], "w3m");
+        assert!(which("sh").is_some());
+        assert!(which("definitely-not-a-program-xyz").is_none());
     }
 }
